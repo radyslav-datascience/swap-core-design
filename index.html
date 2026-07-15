@@ -1,0 +1,408 @@
+<title>swap_core — дизайн мікросервісу</title>
+<style>
+  :root{
+    --ground:#F6F8F8; --surface:#FFFFFF; --surface-2:#EEF3F2;
+    --ink:#16211F; --muted:#54645F; --faint:#7E8E89; --line:#E0E8E5;
+    --accent:#0C7A6B; --accent-2:#0A5C72; --accent-soft:#DDEEEA;
+    --behavioral:#157F5B; --structural:#B0751A; --none:#8A93A0;
+    --behavioral-bg:#E4F1EA; --structural-bg:#F6ECD8; --none-bg:#EAEDF0;
+    --shadow:0 1px 2px rgba(16,33,31,.05), 0 8px 24px -12px rgba(16,33,31,.14);
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"SF Mono","JetBrains Mono",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
+    --measure:74ch;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --ground:#0D1413; --surface:#131D1B; --surface-2:#182421;
+      --ink:#E9EFED; --muted:#9FB1AC; --faint:#7C8E89; --line:#243532;
+      --accent:#37B7A0; --accent-2:#57A6C6; --accent-soft:#123029;
+      --behavioral:#3FB584; --structural:#D6A44E; --none:#8A93A0;
+      --behavioral-bg:#123027; --structural-bg:#2E2716; --none-bg:#1D242A;
+      --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.6);
+    }
+  }
+  :root[data-theme="light"]{
+    --ground:#F6F8F8; --surface:#FFFFFF; --surface-2:#EEF3F2;
+    --ink:#16211F; --muted:#54645F; --faint:#7E8E89; --line:#E0E8E5;
+    --accent:#0C7A6B; --accent-2:#0A5C72; --accent-soft:#DDEEEA;
+    --behavioral:#157F5B; --structural:#B0751A; --none:#8A93A0;
+    --behavioral-bg:#E4F1EA; --structural-bg:#F6ECD8; --none-bg:#EAEDF0;
+    --shadow:0 1px 2px rgba(16,33,31,.05), 0 8px 24px -12px rgba(16,33,31,.14);
+  }
+  :root[data-theme="dark"]{
+    --ground:#0D1413; --surface:#131D1B; --surface-2:#182421;
+    --ink:#E9EFED; --muted:#9FB1AC; --faint:#7C8E89; --line:#243532;
+    --accent:#37B7A0; --accent-2:#57A6C6; --accent-soft:#123029;
+    --behavioral:#3FB584; --structural:#D6A44E; --none:#8A93A0;
+    --behavioral-bg:#123027; --structural-bg:#2E2716; --none-bg:#1D242A;
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 10px 30px -14px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
+    font-size:17px;line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .wrap{max-width:1000px;margin:0 auto;padding:0 24px}
+  section{padding:64px 0;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:none}
+  h1,h2,h3{font-family:var(--serif);font-weight:600;text-wrap:balance;letter-spacing:-.01em;line-height:1.15}
+  h2{font-size:31px;margin:0 0 6px}
+  h3{font-size:20px;margin:0 0 8px}
+  p{margin:0 0 14px;max-width:var(--measure)}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
+  a:hover{border-bottom-color:var(--accent)}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+  code,.mono{font-family:var(--mono);font-size:.86em}
+  .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 14px;font-weight:600}
+  .lede{font-size:20px;color:var(--muted);max-width:64ch}
+  .muted{color:var(--muted)}
+  .sub{font-size:15px;color:var(--muted)}
+
+  /* HERO */
+  .hero{padding:88px 0 60px}
+  .hero h1{font-size:clamp(48px,9vw,88px);margin:0 0 10px;letter-spacing:-.03em}
+  .hero .thesis{font-size:clamp(20px,3.2vw,27px);font-family:var(--serif);color:var(--ink);max-width:22ch;line-height:1.3;margin:0 0 26px}
+  .hero .thesis b{color:var(--accent);font-weight:600}
+  .metarow{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+  .chip{font-family:var(--mono);font-size:12.5px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);white-space:nowrap}
+  .chip b{color:var(--ink);font-weight:600}
+
+  /* generic cards */
+  .grid{display:grid;gap:16px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow)}
+  .stat .n{font-family:var(--serif);font-size:40px;font-weight:600;color:var(--accent);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .stat .k{font-size:14.5px;color:var(--muted);margin-top:8px}
+
+  /* flow: place in system */
+  .flowline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-family:var(--mono);font-size:13.5px;margin:6px 0 2px}
+  .node{padding:9px 13px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600}
+  .node.hl{background:var(--accent);border-color:var(--accent);color:#fff}
+  .arrow{color:var(--faint);font-size:16px}
+
+  /* DS decision cards */
+  .ds{grid-template-columns:repeat(3,1fr)}
+  .dscard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--shadow)}
+  .dscard .tag{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--accent);display:flex;align-items:center;gap:8px}
+  .dscard .tag .ok{width:7px;height:7px;border-radius:50%;background:var(--behavioral);box-shadow:0 0 0 3px var(--behavioral-bg)}
+  .dscard h3{font-family:var(--sans);font-size:15.5px;font-weight:700;margin:0}
+  .dscard .d{font-size:14px;color:var(--ink);margin:0}
+  .dscard .src{font-family:var(--mono);font-size:11.5px;color:var(--faint);margin-top:auto;padding-top:8px;border-top:1px dashed var(--line);line-height:1.5}
+
+  /* pipeline block diagram */
+  .pipe{display:flex;flex-direction:column;gap:0;margin-top:22px}
+  .phase{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow)}
+  .phase .ph-h{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
+  .phase .ph-l{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#fff;background:var(--accent-2);padding:4px 9px;border-radius:6px}
+  .phase.a .ph-l{background:var(--accent)}
+  .phase.b .ph-l{background:var(--accent-2)}
+  .phase.c .ph-l{background:#5c6f6a}
+  .phase.d .ph-l{background:var(--structural)}
+  .phase .ph-t{font-family:var(--serif);font-size:18px;font-weight:600}
+  .steps{display:flex;flex-direction:column;gap:8px}
+  .step{display:flex;gap:11px;align-items:flex-start;font-size:14.5px}
+  .step .sc{font-family:var(--mono);font-size:12px;color:var(--muted);min-width:26px;font-weight:600;padding-top:2px}
+  .step .st{flex:1}
+  .dsflag{display:inline-block;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.04em;color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+  .connector{align-self:center;color:var(--faint);font-size:20px;line-height:1;padding:5px 0}
+  .terminal{align-self:center;text-align:center;font-family:var(--mono);font-size:13.5px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent-2));padding:13px 22px;border-radius:12px;margin-top:4px}
+
+  /* tables */
+  .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);margin-top:8px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:440px}
+  th,td{text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--surface-2)}
+  tr:last-child td{border-bottom:none}
+  td .fname{font-family:var(--mono);font-size:12.5px;color:var(--accent);font-weight:600}
+  td.ds{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
+
+  /* coverage bars */
+  .cov{display:flex;flex-direction:column;gap:16px;margin-top:6px}
+  .covrow .lab{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
+  .covrow .lab .name{font-weight:600}
+  .bar{display:flex;height:26px;border-radius:7px;overflow:hidden;border:1px solid var(--line);font-family:var(--mono);font-size:11px;font-weight:700}
+  .bar span{display:flex;align-items:center;justify-content:center;color:#fff;white-space:nowrap;min-width:0}
+  .seg-b{background:var(--behavioral)} .seg-s{background:var(--structural)} .seg-n{background:var(--none)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-top:4px}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+
+  ul.clean{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;max-width:var(--measure)}
+  ul.clean li{padding-left:24px;position:relative;font-size:15px}
+  ul.clean li::before{content:"→";position:absolute;left:0;color:var(--accent);font-family:var(--mono)}
+  .callout{border-left:3px solid var(--accent);background:var(--surface);padding:14px 18px;border-radius:0 10px 10px 0;font-size:15px;color:var(--muted);margin-top:10px;box-shadow:var(--shadow)}
+  .callout b{color:var(--ink)}
+
+  footer{padding:44px 0 70px;border-top:1px solid var(--line);color:var(--faint);font-size:13.5px}
+  .kicker{font-family:var(--mono);font-size:12px;color:var(--faint);margin-top:26px;letter-spacing:.04em}
+
+  @media (max-width:820px){ .g3,.ds{grid-template-columns:1fr 1fr} }
+  @media (max-width:600px){
+    body{font-size:16px}
+    .g3,.g2,.ds{grid-template-columns:1fr}
+    section{padding:48px 0}
+    h2{font-size:26px}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .reveal{opacity:0;transform:translateY(12px);animation:rise .6s ease forwards}
+    @keyframes rise{to{opacity:1;transform:none}}
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">OASIS · офлайн-мікросервіс</p>
+    <h1>swap_core</h1>
+    <p class="thesis">Коли препарату немає — <b>куди й наскільки</b> перетікає його попит.</p>
+    <div class="metarow">
+      <span class="chip"><b>~100</b> локальних ринків</span>
+      <span class="chip">офлайн на віддаленому ПК</span>
+      <span class="chip">будує <b>довідник субституції</b></span>
+      <span class="chip">живить <b>swap_agent</b> → OASIS</span>
+    </div>
+  </header>
+
+  <section>
+    <p class="eyebrow">Навіщо і де в системі</p>
+    <h2>Довідник, який відповідає на одне питання</h2>
+    <p class="lede">Коли препарат відсутній в аптеці, частина попиту лишається (клієнт бере замінник тут-таки), а частина йде геть. swap_core рахує цей розподіл для кожного препарату й будує довідник, яким користується вся система.</p>
+    <div class="flowline" style="margin-top:26px">
+      <span class="node">~100 ринків + словник</span><span class="arrow">→</span>
+      <span class="node hl">swap_core</span><span class="arrow">→</span>
+      <span class="node">довідник субституції</span><span class="arrow">→</span>
+      <span class="node">swap_agent</span><span class="arrow">→</span>
+      <span class="node">OASIS: що тримати на полиці</span>
+    </div>
+    <p class="sub" style="margin-top:16px">swap_core працює <b>поза</b> щоденним пайплайном: важкий розрахунок робиться раз, на віддаленому ПК; система лише застосовує готовий довідник.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Наша перевага — нові дані</p>
+    <h2>Чому будуємо заново, а не перевикористовуємо старе</h2>
+    <p class="lede">Попередні дослідження мали лише кількість і виручку. У нас тепер є наявність на складі та закупівельна ціна — і дані щоденні. Це якісно змінює і детекцію дефіциту, і грошовий вимір.</p>
+    <div class="grid g3" style="margin-top:24px">
+      <div class="card stat"><div class="n">100%</div><div class="k">заповнення <span class="mono">STOCK_QTY_EOD</span> — точна детекція дефіциту замість здогадів</div></div>
+      <div class="card stat"><div class="n">79–89%</div><div class="k">заповнення <span class="mono">PURCHASE_COST</span> — з'являється маржинальний вимір</div></div>
+      <div class="card stat"><div class="n">денні</div><div class="k">дані «лише про присутність» — дефіцит = пропуск дня, коли аптека працювала</div></div>
+    </div>
+    <div class="callout">Перевірено на 3 ринках: справжній сигнал дефіциту є у <b>61–78%</b> регулярних препаратів. Метод працює — за умови правильної детекції на нових даних.</div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Методологія · 9 рішень, кожне на світовій практиці</p>
+    <h2>Не переказ старого й не здогади — обґрунтований дизайн</h2>
+    <p class="lede">Кожне методологічне рішення узгоджено окремо й спирається на визнане джерело (академічне або галузеве), а не на інтуїцію.</p>
+    <div class="grid ds" style="margin-top:24px">
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS1 · детекція</div>
+        <h3>Що таке «дефіцит»</h3>
+        <p class="d">Препарату немає в день, коли аптека працювала (а він зазвичай продається) + замінник рахуємо, лише коли він сам у наявності.</p>
+        <div class="src">Anupindi–Dada–Gupta 1998 · NUS «Stock-Out Timing»</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS2 · коефіцієнт</div>
+        <h3>Як рахувати число</h3>
+        <p class="d">Середнє = <span class="mono">охоплення × утримання за умови</span> (не медіана, що ховає двогорбі випадки); викиди — 1,5·IQR.</p>
+        <div class="src">Cragg 1971 (дводольна модель) · Tukey 1977</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS3 · покриття</div>
+        <h3>Препарати без подій</h3>
+        <p class="d">Двошарова модель: поведінка + структурний запас (та сама молекула+форма). Поле <span class="mono">METHOD</span>. Сироти ~3–4% ядра.</p>
+        <div class="src">Fisher–Vaidyanathan · ВООЗ ATC · Efron–Morris 1975</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS4 · асиметрія</div>
+        <h3>A→B ≠ B→A</h3>
+        <p class="d">Матриця напрямлена, ніколи не симетризуємо; напрям структурних пар — за розміром продажів кандидата.</p>
+        <div class="src">Sethuraman–Srinivasan 2002 · NBER w12756</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS5 · гроші</div>
+        <h3>Роль ціни й маржі</h3>
+        <p class="d">Маржа <span class="mono">= (V/Q) − PURCHASE_COST</span> — окреме поле, <b>не</b> в коефіцієнт. Ранг замінників лишається поведінковим.</p>
+        <div class="src">Kök–Fisher 2007 · dunnhumby</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS6 · нестабільні</div>
+        <h3>Багатомодальні препарати</h3>
+        <p class="d">Мета-аналіз: одне число + <span class="mono">DRUG_CLASS</span> + <span class="mono">RELIABILITY_SCORE</span>; аптеки не сегментуємо.</p>
+        <div class="src">Мета-аналіз JAMS · DerSimonian–Laird · Higgins–Thompson I²</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS7 · база</div>
+        <h3>На чому будувати</h3>
+        <p class="d">Адаптувати перевірений рушій-попередник (пройшов повну валідацію — 16/16 інваріантів — на сотнях ринків) + обов'язковий аудит гіперпараметрів.</p>
+        <div class="src">Інженерна практика + послужний список рушія</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS8 · контракт</div>
+        <h3>Формат довідника</h3>
+        <p class="d">Два файли, ключ <span class="mono">DRUGS_ID</span>; нормалізація (без назв — join зі словника); поля англійською.</p>
+        <div class="src">Нормалізація БД · єдине джерело правди</div>
+      </article>
+
+      <article class="dscard">
+        <div class="tag"><span class="ok"></span>DS9 · масштаб</div>
+        <h3>Скільки ринків</h3>
+        <p class="d">~100 для MVP (вище мінімуму 50/препарат, на плато покриття). Обмеження зафіксовано; масштабується до 200–300.</p>
+        <div class="src">Студії достатності (Study 02, SP1–SP4)</div>
+      </article>
+
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Архітектура · блок-схема робочого процесу</p>
+    <h2>Пайплайн A → B → C → D</h2>
+    <p class="lede">Рушій адаптуємо, але кожне узгоджене рішення «приземляється» у конкретний крок — позначено плашками <span class="dsflag">DS·</span>.</p>
+
+    <div class="pipe">
+      <div class="phase">
+        <div class="ph-h"><span class="ph-l">Pre-ETL</span><span class="ph-t">Підготовка даних</span></div>
+        <div class="steps"><div class="step"><span class="st">~100 ринків (денні, «лише про присутність»), проброс <span class="mono">STOCK</span>+<span class="mono">PURCHASE_COST</span>, join довідника препаратів (INN, форма).</span></div></div>
+      </div>
+      <div class="connector">▼</div>
+
+      <div class="phase a">
+        <div class="ph-h"><span class="ph-l">Phase A</span><span class="ph-t">По кожному ринку (паралельно)</span></div>
+        <div class="steps">
+          <div class="step"><span class="sc">A1</span><span class="st">Агрегація до (аптека, препарат, день).</span></div>
+          <div class="step"><span class="sc">A2</span><span class="st">Детекція дефіциту: пропуск присутності в активний день<span class="dsflag">DS1</span></span></div>
+          <div class="step"><span class="sc">A3</span><span class="st">DiD: приріст замінників → <span class="mono">SHARE_INTERNAL</span> (утримання).</span></div>
+          <div class="step"><span class="sc">A4</span><span class="st">Поведінкові пари «джерело → замінник» + частки.</span></div>
+        </div>
+      </div>
+      <div class="connector">▼</div>
+
+      <div class="phase b">
+        <div class="ph-h"><span class="ph-l">Phase B</span><span class="ph-t">Крос-ринкова агрегація</span></div>
+        <div class="steps">
+          <div class="step"><span class="sc">B1</span><span class="st">Об'єднання по ринках → <span class="mono">COEF_1</span> = охоплення × утримання<span class="dsflag">DS2</span></span></div>
+          <div class="step"><span class="sc">B2</span><span class="st">Різнорідність → <span class="mono">DRUG_CLASS</span> + <span class="mono">RELIABILITY_SCORE</span>; ворота ≥20 ринків<span class="dsflag">DS6</span><span class="dsflag">DS9</span></span></div>
+          <div class="step"><span class="sc">B3</span><span class="st">Структурний шар для препаратів без подій<span class="dsflag">DS3</span><span class="dsflag">DS4</span></span></div>
+          <div class="step"><span class="sc">B4</span><span class="st">Маржа = (V/Q) − PURCHASE_COST<span class="dsflag">DS5</span></span></div>
+        </div>
+      </div>
+      <div class="connector">▼</div>
+
+      <div class="phase c">
+        <div class="ph-h"><span class="ph-l">Phase C</span><span class="ph-t">Експорт довідника</span></div>
+        <div class="steps"><div class="step"><span class="st"><span class="mono">drug_coefficients.csv</span> + <span class="mono">substitute_shares.csv</span> + перевірки-інваріанти<span class="dsflag">DS8</span></span></div></div>
+      </div>
+      <div class="connector">▼</div>
+
+      <div class="phase d">
+        <div class="ph-h"><span class="ph-l">Phase D</span><span class="ph-t">Звітність / статистика</span></div>
+        <div class="steps"><div class="step"><span class="st">Покриття методів · стабільність · маржинальна вигідність — в абсолютних і відносних величинах.</span></div></div>
+      </div>
+      <div class="connector">▼</div>
+      <div class="terminal">ДОВІДНИК СУБСТИТУЦІЇ → swap_agent</div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Контракт довідника · вихід = вхід swap_agent</p>
+    <h2>Два файли, ключ <span class="mono" style="font-size:.8em">DRUGS_ID</span></h2>
+    <div class="grid g2" style="margin-top:20px">
+      <div>
+        <h3><span class="mono">drug_coefficients.csv</span></h3>
+        <p class="sub">1 рядок = препарат</p>
+        <div class="tblwrap"><table>
+          <tr><th>поле</th><th>зміст</th><th class="ds">DS</th></tr>
+          <tr><td><span class="fname">COEF_1</span></td><td>коефіцієнт утримання [0,1]</td><td class="ds">DS2</td></tr>
+          <tr><td><span class="fname">COVERAGE_PCT</span></td><td>як часто заміщення</td><td class="ds">DS2</td></tr>
+          <tr><td><span class="fname">CONDITIONAL_RETENTION</span></td><td>наскільки сильне</td><td class="ds">DS2</td></tr>
+          <tr><td><span class="fname">METHOD</span></td><td>behavioral / structural / none</td><td class="ds">DS3</td></tr>
+          <tr><td><span class="fname">DRUG_CLASS</span></td><td>UNIMODAL / SPREAD / PEAKS / BORROWED</td><td class="ds">DS6</td></tr>
+          <tr><td><span class="fname">RELIABILITY_SCORE</span></td><td>надійність [0,1]</td><td class="ds">DS6</td></tr>
+          <tr><td><span class="fname">MARKET_COUNT</span></td><td>к-ть ринків підтримки</td><td class="ds">DS9</td></tr>
+          <tr><td><span class="fname">MARGIN</span></td><td>(V/Q) − PURCHASE_COST</td><td class="ds">DS5</td></tr>
+        </table></div>
+      </div>
+      <div>
+        <h3><span class="mono">substitute_shares.csv</span></h3>
+        <p class="sub">1 рядок = напрямлена пара</p>
+        <div class="tblwrap"><table>
+          <tr><th>поле</th><th>зміст</th><th class="ds">DS</th></tr>
+          <tr><td><span class="fname">DRUGS_ID</span></td><td>джерело</td><td class="ds">—</td></tr>
+          <tr><td><span class="fname">SUBSTITUTE_DRUGS_ID</span></td><td>замінник</td><td class="ds">—</td></tr>
+          <tr><td><span class="fname">SUBSTITUTE_SHARE</span></td><td>частка перетікання; Σ=1</td><td class="ds">DS2/4</td></tr>
+          <tr><td><span class="fname">SUBSTITUTE_RANK</span></td><td>ранг (поведінковий)</td><td class="ds">DS5</td></tr>
+          <tr><td><span class="fname">SAME_NFC1</span></td><td>та сама форма</td><td class="ds">—</td></tr>
+          <tr><td><span class="fname">METHOD</span></td><td>behavioral / structural</td><td class="ds">DS3</td></tr>
+          <tr><td><span class="fname">SUBSTITUTE_MARGIN</span></td><td>маржа замінника</td><td class="ds">DS5</td></tr>
+        </table></div>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:14px">Назви препаратів <b>не дублюємо</b> — приєднуються з довідника препаратів при показі в UI (єдине джерело правди).</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Phase D · що побачить керівник</p>
+    <h2>Статистика покриття та вигідності</h2>
+    <p class="lede">Прев'ю на 3 локальних ринках (реальні числа — після прогону на ~100). Показує, як два шари разом закривають асортимент.</p>
+
+    <div class="cov" style="margin-top:22px">
+      <div class="covrow">
+        <div class="lab"><span class="name">Ядро ринку</span><span class="muted mono">~96% має заміну</span></div>
+        <div class="bar"><span class="seg-b" style="flex:0 0 62%">поведінкові</span><span class="seg-s" style="flex:0 0 34%">структурні</span><span class="seg-n" style="flex:0 0 4%">—</span></div>
+      </div>
+      <div class="covrow">
+        <div class="lab"><span class="name">Ліквіди аптеки</span><span class="muted mono">~70–75% має заміну</span></div>
+        <div class="bar"><span class="seg-b" style="flex:0 0 45%">поведінкові</span><span class="seg-s" style="flex:0 0 27%">структурні</span><span class="seg-n" style="flex:0 0 28%">без заміни*</span></div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--behavioral)"></i>behavioral — з реальної поведінки</span>
+      <span><i style="background:var(--structural)"></i>structural — за молекулою+формою</span>
+      <span><i style="background:var(--none)"></i>none — заміни немає</span>
+    </div>
+    <p class="sub" style="margin-top:14px">* серед ліквідів «без заміни» — переважно позиції <b>без INN</b> (косметика, БАДи, вироби), яким молекулярна субституція не застосовна. Справжніх ліків зовсім без заміни — лише ~3–4%.</p>
+
+    <div class="grid g3" style="margin-top:24px">
+      <div class="card"><h3 style="font-family:var(--sans);font-size:15px">Покриття методів</h3><p class="sub" style="margin:0">Скільки препаратів отримали коефіцієнт поведінково, скільки структурно, скільки без заміни — абс. і %.</p></div>
+      <div class="card"><h3 style="font-family:var(--sans);font-size:15px">Стабільність</h3><p class="sub" style="margin:0">Багатомодальні з високою різнорідністю; перехрестя <span class="mono">METHOD × DRUG_CLASS</span>.</p></div>
+      <div class="card"><h3 style="font-family:var(--sans);font-size:15px">Гроші</h3><p class="sub" style="margin:0">Маржа-під-ризиком <span class="mono">(1−COEF_1)·обсяг·MARGIN</span>; де заміщення вигідне.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">План · що далі (паралельно)</p>
+    <h2>Від дизайну до довідника</h2>
+    <div class="grid g2" style="margin-top:12px">
+      <div>
+        <h3 style="font-family:var(--sans);font-size:16px">Розробка → прогін</h3>
+        <ul class="clean">
+          <li>Адаптувати рушій-попередник в ізольованому модулі (оригінал незмінний).</li>
+          <li>Вбудувати рішення DS1–DS6 + <b>аудит гіперпараметрів</b> (періоди в дні, NFC1-карта укр.).</li>
+          <li>Віддалений прогін <b>~100 ринків</b> (≈3 год на скромному залізі).</li>
+          <li>Довідник → інтеграція зі <span class="mono">swap_agent</span>.</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="font-family:var(--sans);font-size:16px">Чесні обмеження</h3>
+        <ul class="clean">
+          <li>Поведінкове покриття має стелю ~48% → структурний шар добирає до ~96% ядра.</li>
+          <li>~3–4% справжніх ліків — унікальні молекули без заміни (кошик «без дії»).</li>
+          <li>~100 ринків нижче оптимуму 200–300 → менш надійні коефіцієнти позначені прапорами; масштабується дозавантаженням.</li>
+          <li>Числа презентації — прев'ю на 3 ринках; фінальні — після прогону.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Це <b>дизайн і план</b> мікросервісу, а не обчислені результати. Методологія узгоджена по 9 рішеннях (DS1–DS9), кожне — з джерелом зі світової практики.</div>
+    <div class="kicker">swap_core · дизайн і методологія мікросервісу</div>
+  </footer>
+
+</div>
